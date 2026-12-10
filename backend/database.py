@@ -15,10 +15,10 @@ DB_PATH = STORAGE_DIR / "study_app.db"
 for _dir in (STORAGE_DIR, UPLOADS_DIR, CHROMA_DIR):
     _dir.mkdir(parents=True, exist_ok=True)
 
-# Use PostgreSQL on cloud (via DATABASE_URL env var) or SQLite locally
+
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH.as_posix()}")
 
-# Render gives postgres:// but SQLAlchemy needs postgresql://
+
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 

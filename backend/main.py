@@ -76,7 +76,7 @@ app.add_middleware(
 @app.on_event("startup")
 def on_startup():
     init_db()
-    # Rehydrate ChromaDB from SQL backup if container restarted on ephemeral storage
+ 
     if chroma_count() == 0:
         db = SessionLocal()
         try:
@@ -140,9 +140,9 @@ def get_current_user(
     return user
 
 
-# ------------------------------------------------------------------------------
+
 # AUTH & SYSTEM STATUS
-# ------------------------------------------------------------------------------
+
 @app.get("/api/health")
 def health():
     return {
@@ -194,9 +194,9 @@ def me(user: User = Depends(get_current_user)):
     return UserOut(id=user.id, email=user.email, name=user.name)
 
 
-# ------------------------------------------------------------------------------
+
 # DOCUMENT UPLOAD, TOPIC MAP & PAST-PAPER LINKING
-# ------------------------------------------------------------------------------
+
 @app.get("/api/materials")
 def list_materials(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     docs = (
@@ -285,7 +285,7 @@ async def upload_material(
     db.commit()
     db.refresh(doc)
 
-    # Dynamically refresh topic map & past-paper weightages whenever materials change
+  
     build_topic_map(db, user.id)
 
     return {
@@ -360,9 +360,8 @@ def get_topics(user: User = Depends(get_current_user), db: Session = Depends(get
     }
 
 
-# ------------------------------------------------------------------------------
+
 # DIAGNOSTIC QUIZ & EVALUATION
-# ------------------------------------------------------------------------------
 @app.post("/api/quiz/generate")
 def create_quiz(
     req: QuizGenerateRequest,
@@ -381,7 +380,7 @@ def create_quiz(
         raise HTTPException(status_code=400, detail=str(e))
 
     questions = json.loads(attempt.questions_json or "[]")
-    # Strip answers before sending active quiz to client (keep citations!)
+   
     public_questions = [
         {
             "id": q["id"],
@@ -459,9 +458,9 @@ def list_quiz_attempts(user: User = Depends(get_current_user), db: Session = Dep
     }
 
 
-# ------------------------------------------------------------------------------
+
 # GAP REPORT (CORE OUTPUT) & ADAPTIVE REVISION PLAN
-# ------------------------------------------------------------------------------
+
 @app.get("/api/gap-report")
 def get_gap_report(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return compute_gap_report(db, user.id)
@@ -494,9 +493,9 @@ def generate_revision_plan(
     )
 
 
-# ------------------------------------------------------------------------------
+
 # GROUNDED "EXPLAIN THIS TOPIC" CHAT & RAG INSPECTOR
-# ------------------------------------------------------------------------------
+
 @app.post("/api/chat/explain")
 def explain_topic(req: TopicChatRequest, user: User = Depends(get_current_user)):
     if not req.question.strip():
@@ -511,7 +510,7 @@ def inspect_rag(query: str, user: User = Depends(get_current_user)):
     return {"stage": "Stage A: Retrieval Only (No LLM)", "query": query, "retrieved_blocks": blocks}
 
 
-# Serve built frontend if present
+
 FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
 if FRONTEND_DIST.exists():
     app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIST / "assets")), name="assets")

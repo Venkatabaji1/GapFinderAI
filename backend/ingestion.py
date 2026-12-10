@@ -24,7 +24,7 @@ def _split_pages_from_text(raw_text: str) -> List[Tuple[int, str]]:
         parts = raw_text.split("\f")
         return [(idx + 1, p.strip()) for idx, p in enumerate(parts) if p.strip()]
 
-    # Check for explicit '--- Page N ---' markers
+   
     page_marker = re.compile(r"(?im)^[-=]{2,}\s*page\s+(\d+)\s*[-=]{2,}$")
     matches = list(page_marker.finditer(raw_text))
     if matches:
@@ -39,7 +39,7 @@ def _split_pages_from_text(raw_text: str) -> List[Tuple[int, str]]:
         if pages:
             return pages
 
-    # Otherwise chunk into ~1500-char pseudo-pages on paragraph boundaries
+  
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", raw_text) if p.strip()]
     pages = []
     buf: List[str] = []

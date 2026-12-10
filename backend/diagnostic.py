@@ -51,9 +51,6 @@ def classify_topic_gap(correct: int, total: int, exam_frequency: int) -> Dict[st
     }
 
 
-# ------------------------------------------------------------------------------
-# 1. TOPIC MAP & PAST-PAPER WEIGHTAGE
-# ------------------------------------------------------------------------------
 def _extract_topics_offline(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     combined = "\n".join(c["content"] for c in chunks)
     topics: List[Dict[str, Any]] = []
@@ -73,7 +70,6 @@ def _extract_topics_offline(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]
         if not line:
             continue
 
-        # Check subtopic first if it starts with bullet or X.Y
         sub_m = subtopic_line_re.match(line)
         if sub_m and current is not None:
             sub_text = sub_m.group(1).strip()
@@ -86,10 +82,10 @@ def _extract_topics_offline(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]
         top_m = topic_line_re.match(line)
         if top_m:
             title = top_m.group(1).strip(" :-")
-            # Ignore generic doc headers
+          
             if title.lower() in {"syllabus", "course syllabus", "table of contents", "overview"}:
                 continue
-            # Split inline colon description if present (e.g. "Thermodynamics: Laws of heat, entropy")
+      
             desc = ""
             inline_subs: List[str] = []
             if ":" in title and len(title.split(":", 1)[0]) < 55:
@@ -110,7 +106,7 @@ def _extract_topics_offline(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]
                 topics.append(current)
             continue
 
-        # Fallback: treat "Subtopics:" or comma lists under current topic
+     
         if current is not None and len(line) < 140 and ":" in line:
             k, v = line.split(":", 1)
             if any(word in k.lower() for word in ("subtopic", "covers", "includes", "topics", "concepts")):
@@ -327,9 +323,9 @@ Past Paper Excerpts:
     return saved_topics, generation_mode
 
 
-# ------------------------------------------------------------------------------
-# 2. GROUNDED DIAGNOSTIC QUIZ GENERATION (Stage A Retrieval -> Stage B Gen)
-# ------------------------------------------------------------------------------
+
+# 2. GROUNDED DIAGNOSTIC QUIZ GENERATION 
+
 def _extract_sentences(text: str) -> List[str]:
     raw = re.split(r"(?<=[.!?])\s+|\n+", text)
     sentences = []
@@ -360,7 +356,7 @@ def _generate_topic_questions_offline(
     questions: List[Dict[str, Any]] = []
     used_sentences = set()
 
-    # Build a pool of candidate key terms from retrieved blocks + user notes for distractors
+  
     local_terms: List[str] = []
     for block in retrieved_blocks:
         for tok in re.findall(r"\b[A-Za-z][A-Za-z0-9\-]{3,}\b", block["content"]):
@@ -422,7 +418,7 @@ def _generate_topic_questions_offline(
             used_sentences.add(sent)
             continue
 
-        # Build MCQ
+  
         blanked = re.sub(rf"\b{re.escape(target)}\b", "______", sent, count=1)
         if blanked == sent:
             continue
@@ -431,7 +427,7 @@ def _generate_topic_questions_offline(
             t for t in (local_terms + all_note_terms)
             if t.lower() != target.lower() and abs(len(t) - len(target)) <= 10
         ]
-        # Deduplicate case-insensitively
+        
         seen_d = {target.lower()}
         unique_distractors = []
         for d in distractor_pool:
@@ -603,10 +599,8 @@ Context:
     db.refresh(attempt)
     return attempt, generation_mode
 
-
-# ------------------------------------------------------------------------------
 # 3. ANSWER EVALUATION
-# ------------------------------------------------------------------------------
+
 def evaluate_quiz_submission(
     db: Session,
     user_id: int,
@@ -644,7 +638,7 @@ def evaluate_quiz_submission(
                     f"{q.get('explanation', '')} [Source: {citation}]"
                 )
         else:
-            # Short-answer evaluation: Gemini if available, else grounded keyword overlap
+          
             gemini_eval = None
             if get_active_gemini_key():
                 eval_prompt = f"""
@@ -732,7 +726,7 @@ Student Answer: {student_ans}
     db.commit()
     db.refresh(attempt)
 
-    # Automatically update existing revision plan when a quiz completes
+   
     existing_plan = (
         db.query(RevisionPlan)
         .filter(RevisionPlan.user_id == user_id)
@@ -751,9 +745,8 @@ Student Answer: {student_ans}
     return attempt
 
 
-# ------------------------------------------------------------------------------
-# 4. GAP REPORT (MAIN OUTPUT)
-# ------------------------------------------------------------------------------
+
+# 4. GAP REPORT
 def compute_gap_report(db: Session, user_id: int) -> Dict[str, Any]:
     topics = db.query(Topic).filter(Topic.user_id == user_id).order_by(Topic.id.asc()).all()
     completed_attempts = (
@@ -763,7 +756,7 @@ def compute_gap_report(db: Session, user_id: int) -> Dict[str, Any]:
         .all()
     )
 
-    # Track latest score AND historical trend per topic
+    
     latest_by_topic: Dict[int, Dict[str, Any]] = {}
     history_by_topic: Dict[int, List[Dict[str, Any]]] = {}
 
@@ -792,7 +785,7 @@ def compute_gap_report(db: Session, user_id: int) -> Dict[str, Any]:
         total = latest["total"] if latest else 0
         gap_meta = classify_topic_gap(correct, total, topic.past_paper_frequency)
 
-        # Build data-backed diagnostic reason
+        
         if not latest:
             if topic.past_paper_frequency > 0:
                 reason = (
@@ -817,7 +810,6 @@ def compute_gap_report(db: Session, user_id: int) -> Dict[str, Any]:
                     + (f" — review {citations}." if citations else ".")
                 )
 
-                # Optional Gemini concise synthesis if API key is configured
                 if get_active_gemini_key() and missed:
                     missed_text = "\n".join(
                         f"- Q: {m['question']} | Expected: {m['expected']} | Student: {m['student_answer']} | Source: {m['citation']}"
@@ -853,7 +845,7 @@ def compute_gap_report(db: Session, user_id: int) -> Dict[str, Any]:
             }
         )
 
-    # Sort Weak first, then highest priority_score
+ 
     status_rank = {"Weak": 0, "Medium": 1, "Strong": 2}
     report_items.sort(key=lambda x: (status_rank.get(x["status"], 3), -x["priority_score"]))
 
@@ -869,9 +861,8 @@ def compute_gap_report(db: Session, user_id: int) -> Dict[str, Any]:
     return {"summary": summary, "topics": report_items}
 
 
-# ------------------------------------------------------------------------------
-# 5. ADAPTIVE REVISION PLAN
-# ------------------------------------------------------------------------------
+# ADAPTIVE REVISION PLAN
+
 def build_revision_plan(
     db: Session,
     user_id: int,
@@ -890,15 +881,15 @@ def build_revision_plan(
             "prioritized_topics": [],
         }
 
-    # Sort purely by priority_score descending (Priority = (1 - Accuracy) * Weightage)
+
     prioritized = sorted(topics, key=lambda x: (-x["priority_score"], x["accuracy_pct"]))
 
     total_budget_hours = round(days_available * hours_per_day, 2)
-    # Assign weights: Strong topics get minimal recap weight only when Weak/Medium don't need full budget
+
     weights = [max(t["priority_score"], 0.1 if t["status"] == "Strong" else 0.5) for t in prioritized]
     weight_sum = sum(weights) or 1.0
 
-    # Normalize allocated hours so the sum strictly matches total_budget_hours
+  
     raw_hours = [(w / weight_sum) * total_budget_hours for w in weights]
     allocated_list = [round(h, 2) for h in raw_hours]
     if allocated_list:
@@ -909,7 +900,7 @@ def build_revision_plan(
     for t, alloc_hours in zip(prioritized, allocated_list):
         if alloc_hours <= 0.05:
             continue
-        # Retrieve citations for study pointers (notes first, then any uploaded doc)
+      
         ctx = retrieve_context(user_id, t["topic_name"], doc_type="notes", top_k=2)
         if not ctx:
             ctx = retrieve_context(user_id, t["topic_name"], doc_type=None, top_k=2)
@@ -931,7 +922,7 @@ def build_revision_plan(
             }
         )
 
-    # Distribute into days_available respecting hours_per_day capacity
+
     schedule: List[Dict[str, Any]] = [
         {"day": d, "label": f"Day {d}", "hours_planned": 0.0, "sessions": []}
         for d in range(1, days_available + 1)
@@ -972,11 +963,11 @@ def build_revision_plan(
             if schedule[day_idx]["hours_planned"] >= hours_per_day - 0.05:
                 day_idx += 1
 
-    # Add final day re-test reminder on the last active day
+   
     last_active = next((d for d in reversed(schedule) if d["sessions"]), schedule[-1])
     last_active["retest_tip"] = "Take a focused re-test on your Weak topics to update your Gap Report & shrink this schedule."
 
-    # Persist plan
+
     existing = (
         db.query(RevisionPlan)
         .filter(RevisionPlan.user_id == user_id)
@@ -1014,9 +1005,8 @@ def build_revision_plan(
     }
 
 
-# ------------------------------------------------------------------------------
-# 6. GROUNDED "EXPLAIN THIS TOPIC" CHAT (Stage A Retrieval -> Stage B Answer)
-# ------------------------------------------------------------------------------
+
+# GROUNDED "EXPLAIN THIS TOPIC" CHAT 
 def explain_topic_grounded(
     user_id: int,
     question: str,

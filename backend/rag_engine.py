@@ -168,7 +168,7 @@ def get_chunks_by_type(user_id: int, doc_type: str, limit: Optional[int] = None)
     for cid, doc, meta in zip(ids, docs, metas):
         blocks.append(_format_block(cid, doc, meta, score=1.0))
 
-    # Sort deterministically by document_id, page, and chunk index so multi-page context stays in reading order
+  
     def _sort_key(b: Dict[str, Any]) -> tuple:
         cid = b["chunk_id"]
         cnum = int(cid.rsplit("_c", 1)[-1]) if "_c" in cid else 0
@@ -210,9 +210,9 @@ def _format_block(chunk_id: str, content: str, meta: Dict[str, Any], score: floa
     }
 
 
-# ==============================================================================
-# STAGE A: DETERMINISTIC RETRIEVAL ONLY (No LLM generation happens here)
-# ==============================================================================
+
+# DETERMINISTIC RETRIEVAL ONLY
+
 def retrieve_context(
     user_id: int,
     query: str,
@@ -235,7 +235,7 @@ def retrieve_context(
     else:
         where_clause = {"user_id": int(user_id)}
 
-    # Check how many records exist for this filter to avoid ChromaDB n_results > count issues
+
     existing = _collection.get(where=where_clause, include=[])
     total_matching = len(existing.get("ids") or [])
     if total_matching == 0:
@@ -270,9 +270,8 @@ def retrieve_context(
     return scored_blocks[:top_k]
 
 
-# ==============================================================================
-# STAGE B: CONSTRAINED GENERATION (Receives ONLY Stage A retrieved blocks)
-# ==============================================================================
+#CONSTRAINED GENERATION (Receives ONLY Stage A retrieved blocks)
+
 def call_gemini_json(prompt: str) -> Optional[Any]:
     """Call Gemini API expecting JSON output. Returns None if no key or on error."""
     api_key = get_active_gemini_key()
