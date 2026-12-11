@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 from typing import List, Dict, Any, Tuple
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 
 HEADING_PATTERN = re.compile(
@@ -90,19 +91,27 @@ def extract_chunks_with_metadata(
     """
     path = Path(file_path)
     pages = extract_pages(path)
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=overlap,
+        separators=["\n\n", "\n", ". ", " ", ""],
+    )
     chunks: List[Dict[str, Any]] = []
     current_heading = "General"
-    step = max(chunk_size - overlap, 200)
 
     chunk_index = 0
     for page_num, text in pages:
         current_heading = _detect_section_heading(text, current_heading)
-        if len(text) <= chunk_size:
-            chunk_heading = _detect_section_heading(text, current_heading)
+        for piece in splitter.split_text(text):
+            piece = piece.strip()
+            if not piece:
+                continue
+            chunk_heading = _detect_section_heading(piece, current_heading)
+            current_heading = chunk_heading
             chunks.append(
                 {
                     "id": f"u{user_id}_d{document_id}_c{chunk_index}",
-                    "text": text,
+                    "text": piece,
                     "metadata": {
                         "user_id": int(user_id),
                         "document_id": int(document_id),
@@ -114,37 +123,5 @@ def extract_chunks_with_metadata(
                 }
             )
             chunk_index += 1
-            continue
-
-        start = 0
-        while start < len(text):
-            end = min(start + chunk_size, len(text))
-            # Snap end forward/backward slightly to avoid splitting mid-word
-            if end < len(text):
-                space_idx = text.rfind(" ", start + step, end + 40 if end + 40 <= len(text) else end)
-                if space_idx > start + 150:
-                    end = space_idx
-            piece = text[start:end].strip()
-            if piece:
-                chunk_heading = _detect_section_heading(piece, current_heading)
-                current_heading = chunk_heading
-                chunks.append(
-                    {
-                        "id": f"u{user_id}_d{document_id}_c{chunk_index}",
-                        "text": piece,
-                        "metadata": {
-                            "user_id": int(user_id),
-                            "document_id": int(document_id),
-                            "filename": filename,
-                            "doc_type": doc_type,
-                            "page": int(page_num),
-                            "section_heading": chunk_heading,
-                        },
-                    }
-                )
-                chunk_index += 1
-            if end >= len(text):
-                break
-            start = max(end - overlap, start + 1)
 
     return len(pages), chunks

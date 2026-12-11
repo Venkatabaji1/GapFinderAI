@@ -48,8 +48,8 @@ The app keeps **retrieval** and **generation** as two clearly separated stages:
    - Takes a topic name or student question.
    - Runs vector similarity search over the student's uploaded material chunks using offline 384-dim semantic-hash embeddings (`LocalSemanticHashEmbeddingFunction`).
    - Returns only the top-k matching chunks with exact citation metadata (`filename`, `page`, `section_heading`).
-2. **Stage B — Generation (Gemini API / Offline Extractive Fallback):**
-   - Receives **only** the retrieved Stage A chunks.
+2. **Stage B — Generation (LangChain + Gemini API / Offline Extractive Fallback):**
+   - Receives **only** the retrieved Stage A chunks via LangChain LCEL chains (`ChatPromptTemplate` + `ChatGoogleGenerativeAI`).
    - Generates grounded quiz questions, evaluates answers, or answers *"Explain This Topic"* questions with inline source citations.
    - Refuses to answer from outside knowledge if the uploaded material does not cover the question.
 
@@ -63,7 +63,7 @@ The app keeps **retrieval** and **generation** as two clearly separated stages:
 | **Frontend** | React 19, Tailwind CSS v4, Vite, Lucide Icons |
 | **Database** | SQLite (local) / PostgreSQL (cloud via `DATABASE_URL`) — stores users, documents, chunks, topics, quiz attempts, and revision plans |
 | **Vector Store** | ChromaDB with custom offline `LocalSemanticHashEmbeddingFunction` (auto-rehydrated from SQL on startup) |
-| **AI Model** | Google Gemini API (configured via `.env`) with offline extractive fallback |
+| **AI & Orchestration** | LangChain (`langchain-core`, `langchain-text-splitters`, `langchain-google-genai`) + Google Gemini API (configured via `.env`) with offline extractive fallback |
 | **Auth** | HMAC-SHA256 token-based authentication with bcrypt password hashing |
 
 ---
@@ -76,8 +76,8 @@ GapFinderAi/
 │   ├── main.py              # FastAPI app — all API endpoints
 │   ├── database.py          # SQLAlchemy models & SQLite/PostgreSQL setup
 │   ├── models.py            # Pydantic request/response schemas
-│   ├── ingestion.py         # PDF/text extraction, chunking with citations
-│   ├── rag_engine.py        # ChromaDB indexing, retrieval, Gemini API calls
+│   ├── ingestion.py         # PDF/text extraction, LangChain chunking with citations
+│   ├── rag_engine.py        # ChromaDB indexing, retrieval, LangChain + Gemini calls
 │   └── diagnostic.py        # Topic mapping, quiz gen, evaluation, gap analysis, revision plan
 ├── frontend/
 │   ├── src/

@@ -272,48 +272,53 @@ def retrieve_context(
 
 #CONSTRAINED GENERATION (Receives ONLY Stage A retrieved blocks)
 
+def _build_langchain_llm(api_key: str, json_mode: bool = False):
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
+    kwargs: Dict[str, Any] = {
+        "model": get_gemini_model(),
+        "google_api_key": api_key,
+        "temperature": 0.2,
+    }
+    if json_mode:
+        kwargs["model_kwargs"] = {"response_mime_type": "application/json"}
+    return ChatGoogleGenerativeAI(**kwargs)
+
+
 def call_gemini_json(prompt: str) -> Optional[Any]:
-    """Call Gemini API expecting JSON output. Returns None if no key or on error."""
+    """Call Gemini via LangChain expecting JSON output. Returns None if no key or on error."""
     api_key = get_active_gemini_key()
     if not api_key:
         return None
     try:
-        from google import genai
-        from google.genai import types
+        from langchain_core.prompts import ChatPromptTemplate
+        from langchain_core.output_parsers import JsonOutputParser
 
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=get_gemini_model(),
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.2,
-            ),
+        chain = (
+            ChatPromptTemplate.from_messages([("human", "{input}")])
+            | _build_langchain_llm(api_key, json_mode=True)
+            | JsonOutputParser()
         )
-        raw = (response.text or "").strip()
-        if not raw:
-            return None
-        return json.loads(raw)
+        return chain.invoke({"input": prompt})
     except Exception:
         return None
 
 
 def call_gemini_text(prompt: str) -> Optional[str]:
-    """Call Gemini API expecting grounded text output. Returns None if no key or on error."""
+    """Call Gemini via LangChain expecting grounded text output. Returns None if no key or on error."""
     api_key = get_active_gemini_key()
     if not api_key:
         return None
     try:
-        from google import genai
-        from google.genai import types
+        from langchain_core.prompts import ChatPromptTemplate
+        from langchain_core.output_parsers import StrOutputParser
 
-        client = genai.Client(api_key=api_key)
-        response = client.models.generate_content(
-            model=get_gemini_model(),
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.2),
+        chain = (
+            ChatPromptTemplate.from_messages([("human", "{input}")])
+            | _build_langchain_llm(api_key, json_mode=False)
+            | StrOutputParser()
         )
-        return (response.text or "").strip() or None
+        return (chain.invoke({"input": prompt}) or "").strip() or None
     except Exception:
         return None
 
